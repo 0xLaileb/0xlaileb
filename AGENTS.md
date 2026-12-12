@@ -2,9 +2,9 @@
 
 Use Codex for repository maintenance. Keep changes focused and preserve the profile asset generation workflow.
 
-## Models and delegation
+## Codex
 
-Default to `gpt-6.1-sol` with high reasoning. Respect explicit user model and effort selection. Allowed models are `gpt-6-astra`, `gpt-6.1-sol`, and `gpt-6.1-terra`. Use no subagent for small changes, one for a useful independent check, and at most two for independent work. Keep one writer per file and serialize shared checks.
+Use only `gpt-6.3-astra` or `gpt-6.2-sol`. Both default to High. The primary follows the session selection. General subagents use Sol High. Keep profile asset generation and verification serialized. Delegate only independent work, with one writer per file and at most two subagents.
 
 ## Commit and PR attribution
 
