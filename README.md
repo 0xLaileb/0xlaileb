@@ -1,7 +1,6 @@
 <a href="https://0xlaileb.github.io/0xlaileb/" title="Play Bug Hunt">
 <picture>
-  <source media="(max-width: 640px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 960px) and (prefers-color-scheme: dark)" srcset="assets/header-mobile-dark.svg">
-  <source media="(max-width: 640px), (min-width: 768px) and (max-width: 960px)" srcset="assets/header-mobile-light.svg">
+  <source media="(max-width: 640px), (min-width: 768px) and (max-width: 960px)" srcset="assets/header-mobile.svg">
   <source media="(prefers-color-scheme: dark)" srcset="assets/header-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/header-light.svg">
   <img alt="Play Bug Hunt | Hexdump of 0xLaileb: C#/.NET/C++/SQL, backend/realtime, vpn/xray/proxies, trading & crypto, AI &amp; indie games" src="assets/header-dark.svg" width="100%">
@@ -36,16 +35,14 @@
 - 🛠️ **Windows** — debugging and reverse engineering.
 
 <picture>
-  <source media="(max-width: 640px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 960px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/stats-mobile-dark.svg">
-  <source media="(max-width: 640px), (min-width: 768px) and (max-width: 960px)" srcset="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/stats-mobile-light.svg">
+  <source media="(max-width: 640px), (min-width: 768px) and (max-width: 960px)" srcset="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/stats-mobile.svg">
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/stats-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/stats-light.svg">
   <img alt="NuGet and Maya X downloads, stars, contributions, streaks and languages" src="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/stats-dark.svg" width="100%">
 </picture>
 
 <picture>
-  <source media="(max-width: 640px) and (prefers-color-scheme: dark), (min-width: 768px) and (max-width: 960px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/activity-mobile-dark.svg">
-  <source media="(max-width: 640px), (min-width: 768px) and (max-width: 960px)" srcset="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/activity-mobile-light.svg">
+  <source media="(max-width: 640px), (min-width: 768px) and (max-width: 960px)" srcset="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/activity-mobile.svg">
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/activity-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/activity-light.svg">
   <img alt="Contribution calendar, recent projects, default branches and latest releases" src="https://raw.githubusercontent.com/0xLaileb/0xlaileb/output/activity-dark.svg" width="100%">

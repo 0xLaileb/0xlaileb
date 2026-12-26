@@ -47,6 +47,13 @@ THEMES = {
     ),
 }
 
+# GitHub rewrites a source's entire media query when it contains a color scheme.
+# Choose mobile by width alone in README, then inherit the page theme inside the SVG.
+MOBILE_COLORS = {key: f"var(--{key},{color})" for key, color in THEMES["light"].items()}
+MOBILE_CSS = ("@media(prefers-color-scheme:dark){:root{"
+              + ";".join(f"--{key}:{color}" for key, color in THEMES["dark"].items()) + "}}")
+
+
 # Every row is exactly 16 bytes: one line of a memory dump.
 ROWS = [
     b"0xLaileb" + b"\x00" * 8,
@@ -86,6 +93,8 @@ def attr(s):
 
 
 def svg(c, h, label, body, css, width=W):
+    if c is MOBILE_COLORS:
+        css += MOBILE_CSS
     style = (
         f"text{{font-family:{FONT};font-size:{15 if width == MOBILE else 13}px;fill:{c['text']};white-space:pre}}"
         f".m{{fill:{c['muted']}}}.d{{fill:{c['dim']}}}.ac{{fill:{c['accent']}}}.ad{{fill:{c['addr']}}}"
@@ -624,12 +633,10 @@ def main():
 
     render = {"header": lambda c, _, mobile: render_header(c, mobile), "stats": render_stats, "activity": render_activity}
     for card in cards:
-        for name, colors in THEMES.items():
-            for mobile in (False, True):
-                suffix = "-mobile" if mobile else ""
-                path = out / f"{card}{suffix}-{name}.svg"
-                path.write_text(render[card](colors, data, mobile), encoding="utf-8")
-                print(path)
+        for name, colors in {**THEMES, "mobile": MOBILE_COLORS}.items():
+            path = out / f"{card}-{name}.svg"
+            path.write_text(render[card](colors, data, name == "mobile"), encoding="utf-8")
+            print(path)
 
 
 if __name__ == "__main__":

@@ -140,6 +140,16 @@ class Cards(unittest.TestCase):
         for row in p.ROWS:
             self.assertEqual(len(row), 16)
 
+    def test_mobile_sources_depend_on_width_only(self):
+        readme = pathlib.Path(__file__).resolve().parents[1] / "README.md"
+        sources = [line for line in readme.read_text(encoding="utf-8").splitlines() if "-mobile" in line]
+        self.assertEqual(len(sources), 3)
+        for source in sources:
+            self.assertIn("max-width", source)
+            self.assertNotIn("prefers-color-scheme", source)
+        self.assertEqual(p.render_header(p.MOBILE_COLORS, True),
+                         (readme.parent / "assets/header-mobile.svg").read_text(encoding="utf-8"))
+
     def test_all_only_publishes_profile_cards(self):
         with tempfile.TemporaryDirectory() as out:
             with patch("sys.argv", ["profile_svg.py", "all", "--out", out, "--demo"]):
@@ -147,12 +157,16 @@ class Cards(unittest.TestCase):
             self.assertEqual(
                 {path.name for path in pathlib.Path(out).iterdir()},
                 {
-                    f"{card}{layout}-{theme}.svg"
+                    f"{card}-{theme}.svg"
                     for card in ("stats", "activity")
-                    for theme in ("light", "dark")
-                    for layout in ("", "-mobile")
+                    for theme in ("light", "dark", "mobile")
                 },
             )
+            for path in pathlib.Path(out).glob("*-mobile.svg"):
+                mobile = path.read_text(encoding="utf-8")
+                xml.dom.minidom.parseString(mobile)
+                self.assertIn("@media(prefers-color-scheme:dark)", mobile)
+                self.assertIn("var(--panel,", mobile)
 
 
 if __name__ == "__main__":
