@@ -3,7 +3,7 @@
     python tools/profile_svg.py header --out assets      # static hexdump banner
     python tools/profile_svg.py stats --user 0xLaileb --out dist
     python tools/profile_svg.py icons --out assets/icons/dark  # dark-page icon tiles
-    python tools/profile_svg.py all --out dist             # every live card + data.json
+    python tools/profile_svg.py all --out dist             # every live card
     python tools/profile_svg.py all --out <dir> --demo     # same, offline sample data
 
 `stats` and `activity` read GitHub GraphQL with GITHUB_TOKEN (or GH_TOKEN). With
@@ -12,27 +12,16 @@ stars; a token that can read private repositories adds them to the language map.
 Contribution totals include private contributions whenever the profile shows them.
 The call stack in `activity` lists public, non-fork repositories only.
 
-`memory` and `fame` are the two visitor games. Their state is not stored in the
-repository: it is rebuilt on every render from closed issues that the workflow
-(tools/play.py) labelled `poke` or `solved`. Only the workflow and the owner can
-set labels, so a label is the proof that an issue was validated.
-
-`all` renders stats, activity, memory and fame in one pass and writes data.json,
-which the Pages site (site/index.html) reads.
-
 `icons` copies every icon from --src whose tile is the stock skill-icons #242938
 with a lighter tile: on GitHub's dark canvas the stock one barely stands out.
 """
 
 import argparse
 import datetime as dt
-import hashlib
 import json
 import os
 import pathlib
 import random
-import re
-import urllib.parse
 import urllib.request
 from xml.sax.saxutils import escape
 
@@ -43,19 +32,14 @@ THEMES = {
     "dark": dict(
         bg="#0d1117", panel="#161b22", bar="#1c2128", border="#30363d", text="#c9d1d9",
         muted="#8b949e", dim="#484f58", accent="#bc8cff", ascii="#7ee787", addr="#79c0ff",
-        warn="#d29922", mod="#ff7b72", sel="#bc8cff", tile="#343a46",
+        warn="#d29922", sel="#bc8cff", tile="#343a46",
     ),
     "light": dict(
         bg="#ffffff", panel="#f6f8fa", bar="#eaeef2", border="#d0d7de", text="#1f2328",
         muted="#656d76", dim="#8c959f", accent="#8250df", ascii="#1a7f37", addr="#0969da",
-        warn="#9a6700", mod="#cf222e", sel="#8250df", tile="#242938",
+        warn="#9a6700", sel="#8250df", tile="#242938",
     ),
 }
-
-# The crackme: one dump row is the flag XORed with a repeating key. The plaintext is
-# deliberately absent from the repository; flag() derives it when a proof is checked.
-KEY = b"\x13\x37"
-CIPHER = bytes.fromhex("234f5f4c610427534c5a6a6861037e4a")
 
 # Every row is exactly 16 bytes: one line of a memory dump.
 ROWS = [
@@ -65,34 +49,10 @@ ROWS = [
     b"vpn/xray/proxies",
     b"trading & crypto",
     b"vibe-coding w/AI",
-    CIPHER,
     b"without a trace.",
 ]
 BASE = 0x00007FF60A11EB00  # 0A11EB reads as "0AILEB"
 ROW_H = 22
-
-# Issue titles are the only visitor input. Both patterns are matched with fullmatch.
-POKE = re.compile(r"poke\s+(?:0x)?([0-9a-f]{1,2})\s+(?:0x)?([0-9a-f]{1,2})", re.I)
-PROOF = re.compile(r"crackme\s+([0-9a-f]{64})", re.I)
-
-
-def flag():
-    return bytes(b ^ KEY[i % len(KEY)] for i, b in enumerate(CIPHER)).decode()
-
-
-def proof(login):
-    """What a solver submits: tied to their login, so a public issue spoils nothing."""
-    return hashlib.sha256(f"{flag()}:{login.lower()}".encode()).hexdigest()
-
-
-def parse_poke(title):
-    m = POKE.fullmatch(title.strip())
-    return (int(m[1], 16), int(m[2], 16)) if m else None
-
-
-def parse_proof(title):
-    m = PROOF.fullmatch(title.strip())
-    return m[1].lower() if m else None
 
 REDUCED = "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
 
@@ -128,7 +88,7 @@ def svg(c, h, label, body, css):
     style = (
         f"text{{font-family:{FONT};font-size:13px;fill:{c['text']};white-space:pre}}"
         f".m{{fill:{c['muted']}}}.d{{fill:{c['dim']}}}.ac{{fill:{c['accent']}}}.ad{{fill:{c['addr']}}}"
-        f".as{{fill:{c['ascii']}}}.md{{fill:{c['mod']}}}.b{{font-weight:600}}" + css + REDUCED
+        f".as{{fill:{c['ascii']}}}.b{{font-weight:600}}" + css + REDUCED
     )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{h}" viewBox="0 0 {W} {h}" role="img" aria-label="{attr(label)}">'
@@ -168,16 +128,15 @@ def render_header(c):
         y = top + 12 + r * ROW_H
         start = 0.5 + r * 0.55
         name_row = r == 0
-        cipher_row = data is CIPHER  # drawn like bytes a debugger marks as modified
         addr = f"{BASE + r * 16:016X}"
         row = [t(20, y, f"{addr[:8]}`{addr[8:]}", "ad")]
         for i, byte in enumerate(data):
             x = hex_x + i * 25.5 + (8 if i >= 8 else 0)
-            cls = "x md" if cipher_row else "x b ac" if name_row and byte else ("x d" if byte == 0 else "x")
+            cls = "x b ac" if name_row and byte else ("x d" if byte == 0 else "x")
             row.append(t(x, y, f"{byte:02X}", cls, f' style="animation-delay:{start + i * 0.025:.3f}s"'))
         for i, byte in enumerate(data):
             ch = chr(byte) if 32 <= byte < 127 else "."
-            cls = "y md" if cipher_row else "y b ac" if name_row and byte else ("y d" if byte == 0 else "y as")
+            cls = "y b ac" if name_row and byte else ("y d" if byte == 0 else "y as")
             row.append(t(ascii_x + i * 9.8, y, ch, cls, f' style="animation-delay:{start + 0.35 + i * 0.02:.3f}s"'))
         if r == last:
             body.append('<g class="gone">' + "".join(row) + "</g>")
@@ -193,7 +152,7 @@ def render_header(c):
         f'<rect x="12" y="{sy + 7}" width="62" height="20" rx="4" fill="{c["warn"]}" fill-opacity=".18" stroke="{c["warn"]}" stroke-opacity=".6"/>',
         t(21, sy + 21, "Paused", "b", f' style="fill:{c["warn"]}"'),
         t(86, sy + 21, f"INT3 breakpoint at <0xlaileb.main> ({BASE:016X})!", "m"),
-        t(W - 16, sy + 21, "Time Wasted Debugging: 13:37:00", "d", ' text-anchor="end"'),
+        t(W - 16, sy + 21, "▶ Play Bug Hunt  ·  20s", "b ac", ' text-anchor="end"'),
     ]
     return svg(c, h, "0xLaileb: C#/.NET/C++/SQL, backend/realtime, vpn/xray/proxies, trading & crypto, vibe-coding w/AI", body, css)
 
@@ -232,43 +191,6 @@ query($login: String!, $cursor: String, $first: Boolean!) {
 LEVELS = {"NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE": 3, "FOURTH_QUARTILE": 4}
 
 
-def closed_issues(repo, token, label):
-    """Closed issues carrying a label, oldest first. Works without a token on a public repository."""
-    headers = {"User-Agent": "profile-svg", "Accept": "application/vnd.github+json"}
-    if token:
-        headers["Authorization"] = f"bearer {token}"
-    out, page = [], 1
-    while True:
-        query = urllib.parse.urlencode({"state": "closed", "labels": label, "sort": "created",
-                                        "direction": "asc", "per_page": 100, "page": page})
-        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/issues?{query}", headers=headers)
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            batch = json.load(resp)
-        out += [i for i in batch if "pull_request" not in i]
-        if len(batch) < 100:
-            return out
-        page += 1
-
-
-def collect_play(repo, token):
-    """Replay the validated issues into the shared memory and the hall of fame."""
-    mem, painters, last, pokes = bytearray(256), set(), None, 0
-    for issue in closed_issues(repo, token, "poke"):
-        hit = parse_poke(issue["title"])
-        if hit:
-            mem[hit[0]] = hit[1]
-            painters.add(issue["user"]["login"].lower())
-            last = {"login": issue["user"]["login"], "addr": hit[0], "value": hit[1]}
-            pokes += 1
-    fame, seen = [], set()
-    for issue in closed_issues(repo, token, "solved"):
-        login = issue["user"]["login"]
-        if login.lower() not in seen:
-            seen.add(login.lower())
-            fame.append({"login": login, "date": issue["created_at"][:10]})
-    return {"memory": bytes(mem), "pokes": pokes, "painters": len(painters), "last": last, "fame": fame}
-
-
 def demo():
     """Deterministic sample data so every card can be rendered and inspected offline."""
     rnd = random.Random(1337)
@@ -284,12 +206,6 @@ def demo():
             week.append({"date": day.isoformat(), "count": count, "level": min(4, (count + 2) // 3)})
             day += dt.timedelta(days=1)
         weeks.append(week)
-    mem = bytearray(256)
-    for i in range(256):
-        row, col = divmod(i, 16)
-        if (row - 7.5) ** 2 + (col - 7.5) ** 2 < 40:
-            mem[i] = (row // 2 << 5) | (col // 2 << 2) | 3
-    mem[0x77] = 0xE3
     return {
         "weeks": weeks,
         "repos": [
@@ -303,20 +219,6 @@ def demo():
         "stars": 49, "public": 12, "followers": 33, "years": 8,
         "langs": [("C#", (700_000, "#178600")), ("Python", (200_000, "#3572A5")), ("C++", (90_000, "#f34b7d"))],
         "updated": "demo data",
-        "memory": bytes(mem), "pokes": 61, "painters": 9, "last": {"login": "sample-user", "addr": 0x77, "value": 0xE3},
-        "fame": [{"login": "sample-user", "date": today.isoformat()}, {"login": "another-one", "date": today.isoformat()}],
-    }
-
-
-def export(s, user, repo):
-    """The JSON the Pages site reads. Only public facts go in here."""
-    return {
-        "user": user, "repo": repo, "updated": s["updated"], "base": f"{BASE:016X}",
-        "rows": [row.hex() for row in ROWS], "flag_sha256": hashlib.sha256(flag().encode()).hexdigest(),
-        "stats": {k: s[k] for k in ("contributions", "private", "current", "longest", "stars", "public", "followers", "years")},
-        "langs": [{"name": n, "size": size, "color": color} for n, (size, color) in s["langs"][:8]],
-        "weeks": s["weeks"], "repos": s["repos"], "memory": s["memory"].hex(), "pokes": s["pokes"],
-        "painters": s["painters"], "last": s["last"], "fame": s["fame"],
     }
 
 
@@ -566,80 +468,6 @@ def render_activity(c, s):
     return svg(c, h, label, body, css)
 
 
-def rgb332(byte):
-    return f"#{(byte >> 5) * 255 // 7:02x}{((byte >> 2) & 7) * 255 // 7:02x}{(byte & 3) * 85:02x}"
-
-
-def render_memory(c, s):
-    """256 bytes any visitor can write, shown as a hexdump and as a 16x16 RGB332 picture."""
-    top, row_h, hex_x, px_x = 96, 17, 76, 516
-    mem, last = s["memory"], s["last"]
-    rows_end = top + 16 * row_h
-    h = rows_end + 44
-
-    body = frame(c, h, "0xLaileb.exe  ·  Dump 2  ·  shared memory, writable by anyone",
-                 ["Dump 2", "Dump 1", "Watch 1", "Locals"])
-    body += [
-        t(20, top - 12, "Offs", "m"), t(hex_x, top - 12, "Hex", "m"), t(px_x, top - 12, "Pixels (RGB332)", "m"),
-        f'<line x1="1" y1="{top - 6.5}" x2="{W - 1}" y2="{top - 6.5}" stroke="{c["border"]}"/>',
-        f'<line x1="{hex_x - 12.5}" y1="{top - 28}" x2="{hex_x - 12.5}" y2="{rows_end + 10}" stroke="{c["border"]}"/>',
-        f'<line x1="{px_x - 12.5}" y1="{top - 28}" x2="{px_x - 12.5}" y2="{rows_end + 10}" stroke="{c["border"]}"/>',
-        f'<rect x="{px_x - 0.5}" y="{top + 1.5}" width="{16 * row_h}" height="{16 * row_h}" fill="{c["bar"]}" stroke="{c["border"]}"/>',
-    ]
-    for i, byte in enumerate(mem):
-        r, col = divmod(i, 16)
-        y = top + 2 + r * row_h
-        if col == 0:
-            body.append(t(20, y + 12, f"{i:04X}", "ad"))
-        cls = "md b" if last and last["addr"] == i else ("d" if byte == 0 else "")
-        body.append(t(hex_x + col * 25.5 + (8 if col >= 8 else 0), y + 12, f"{byte:02X}", cls))
-        if byte:
-            body.append(f'<rect x="{px_x + col * row_h}" y="{y}" width="{row_h - 1}" height="{row_h - 1}" fill="{rgb332(byte)}"/>')
-
-    sy = rows_end + 10
-    note = f"{s['pokes']:,} pokes by {s['painters']:,} visitors"
-    if last:
-        note += f"  ·  last: @{last['login']} wrote {last['value']:02X} at {last['addr']:02X}"
-    body += [
-        f'<line x1="1" y1="{sy - 0.5}" x2="{W - 1}" y2="{sy - 0.5}" stroke="{c["border"]}"/>',
-        t(16, sy + 21, note, "d"),
-        t(W - 16, sy + 21, "poke <addr> <value>", "ac", ' text-anchor="end"'),
-    ]
-    return svg(c, h, f"Shared 256-byte memory painted by visitors: {note}", body, "")
-
-
-def render_fame(c, s):
-    """Everyone whose crackme proof the workflow accepted, first solver on top."""
-    top, fame = 96, s["fame"]
-    shown = fame[:8]
-    sy = top + ROW_H * max(len(shown), 2) + 10
-    h = sy + 34
-
-    body = frame(c, h, "0xLaileb.exe  ·  crackme  ·  Hall of Fame", ["Hall of Fame", "Breakpoints", "Log"])
-    body += [
-        t(20, top - 12, "#", "m"), t(60, top - 12, "Solver", "m"), t(420, top - 12, "Solved", "m"),
-        f'<line x1="1" y1="{top - 6.5}" x2="{W - 1}" y2="{top - 6.5}" stroke="{c["border"]}"/>',
-    ]
-    if not shown:
-        body += [t(20, top + 12, "No one has decoded the flag yet.", "m"),
-                 t(20, top + 12 + ROW_H, "One row of the header dump is not what it seems.", "d")]
-    for i, entry in enumerate(shown):
-        y = top + 12 + i * ROW_H
-        body += [t(20, y, f"{i + 1:02}", "d"), t(60, y, f"@{entry['login']}", "b ac" if i == 0 else ""),
-                 t(420, y, entry["date"], "m")]
-        if i == 0:
-            body.append(t(W - 16, y, "first blood", "b", f' text-anchor="end" style="fill:{c["warn"]}"'))
-
-    more = f"  ·  +{len(fame) - len(shown)} more" if len(fame) > len(shown) else ""
-    body += [
-        f'<line x1="1" y1="{sy - 0.5}" x2="{W - 1}" y2="{sy - 0.5}" stroke="{c["border"]}"/>',
-        t(16, sy + 21, f"{len(fame):,} solved{more}", "d"),
-        t(W - 16, sy + 21, "crackme <sha256(flag:login)>", "ac", ' text-anchor="end"'),
-    ]
-    names = ", ".join(e["login"] for e in shown) or "nobody yet"
-    return svg(c, h, f"Crackme hall of fame: {names}", body, "")
-
-
 def render_icons(src, out):
     """Re-tile the dark-tiled icons for GitHub's dark theme; colored tiles are fine as they are."""
     stock, tile = THEMES["light"]["tile"], THEMES["dark"]["tile"]
@@ -653,10 +481,9 @@ def render_icons(src, out):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("what", choices=["header", "stats", "activity", "memory", "fame", "all", "icons"])
+    p.add_argument("what", choices=["header", "stats", "activity", "all", "icons"])
     p.add_argument("--out", required=True)
     p.add_argument("--user", default="0xLaileb")
-    p.add_argument("--repo", help="repository holding the game issues; default GITHUB_REPOSITORY or <user>/<user>")
     p.add_argument("--src", default="assets/icons", help="icons: directory with the stock icons")
     p.add_argument("--demo", action="store_true", help="render the live cards from built-in sample data")
     a = p.parse_args()
@@ -666,29 +493,21 @@ def main():
     if a.what == "icons":
         return render_icons(pathlib.Path(a.src), out)
 
-    cards = ["stats", "activity", "memory", "fame"] if a.what == "all" else [a.what]
-    repo = a.repo or os.environ.get("GITHUB_REPOSITORY") or f"{a.user}/{a.user}"
+    cards = ["stats", "activity"] if a.what == "all" else [a.what]
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     data = {}
     if a.demo:
         data = demo()
-    else:
-        if {"stats", "activity"} & set(cards):
-            if not token:
-                raise SystemExit("GITHUB_TOKEN or GH_TOKEN is required")
-            data.update(collect(a.user, token))
-        if {"memory", "fame"} & set(cards):
-            data.update(collect_play(repo, token))
+    elif a.what != "header":
+        if not token:
+            raise SystemExit("GITHUB_TOKEN or GH_TOKEN is required")
+        data = collect(a.user, token)
 
-    render = {"header": lambda c, _: render_header(c), "stats": render_stats, "activity": render_activity,
-              "memory": render_memory, "fame": render_fame}
+    render = {"header": lambda c, _: render_header(c), "stats": render_stats, "activity": render_activity}
     for card in cards:
         for name, colors in THEMES.items():
             (out / f"{card}-{name}.svg").write_text(render[card](colors, data), encoding="utf-8")
             print(out / f"{card}-{name}.svg")
-    if a.what == "all":
-        (out / "data.json").write_text(json.dumps(export(data, a.user, repo), separators=(",", ":")), encoding="utf-8")
-        print(out / "data.json")
 
 
 if __name__ == "__main__":
