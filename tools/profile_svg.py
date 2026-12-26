@@ -27,6 +27,7 @@ import sys
 import urllib.parse
 import urllib.request
 from http.client import HTTPException
+from urllib.error import HTTPError
 from xml.sax.saxutils import escape
 
 W = 820
@@ -187,8 +188,6 @@ query($login: String!, $cursor: String, $first: Boolean!) {
       pageInfo { hasNextPage endCursor }
       nodes {
         name pushedAt isFork isPrivate isArchived stargazerCount
-        defaultBranchRef { name }
-        latestRelease { tagName }
         languages(first: 20, orderBy: {field: SIZE, direction: DESC}) {
           edges { size node { name color } }
         }
@@ -318,15 +317,33 @@ def maya_downloads():
         return None
 
 
+def project_details(login, name):
+    """Fetch metadata only for public frames, independently of private stats permissions."""
+    base = f"https://api.github.com/repos/{urllib.parse.quote(login, safe='')}/{urllib.parse.quote(name, safe='')}"
+    branch = release = ""
+    try:
+        branch = get_json(base)["default_branch"] or ""
+    except METRIC_ERRORS:
+        print(f"Default branch unavailable for {name}", file=sys.stderr)
+    try:
+        release = get_json(base + "/releases/latest")["tag_name"] or ""
+    except HTTPError as exc:
+        if exc.code != 404:  # Projects without a release are normal.
+            print(f"Release unavailable for {name}", file=sys.stderr)
+    except METRIC_ERRORS:
+        print(f"Release unavailable for {name}", file=sys.stderr)
+    return branch, release
+
+
 def recent_repos(repos, login):
     active = (r for r in repos if r["pushedAt"] and not r["isFork"] and not r["isPrivate"]
               and not r["isArchived"] and r["name"].lower() != login.lower())
-    return [
-        {"name": r["name"], "branch": (r["defaultBranchRef"] or {}).get("name", ""),
-         "release": (r["latestRelease"] or {}).get("tagName", ""),
-         "stars": r["stargazerCount"], "pushed": r["pushedAt"][:10]}
-        for r in sorted(active, key=lambda r: r["pushedAt"], reverse=True)[:5]
-    ]
+    recent = []
+    for repo in sorted(active, key=lambda r: r["pushedAt"], reverse=True)[:5]:
+        branch, release = project_details(login, repo["name"])
+        recent.append({"name": repo["name"], "branch": branch, "release": release,
+                       "stars": repo["stargazerCount"], "pushed": repo["pushedAt"][:10]})
+    return recent
 
 
 def collect(login, token):

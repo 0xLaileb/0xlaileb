@@ -65,6 +65,16 @@ class Downloads(unittest.TestCase):
 
 
 class RecentRepos(unittest.TestCase):
+    def test_public_metadata_is_separate_from_private_stats(self):
+        self.assertNotIn("defaultBranchRef", p.QUERY)
+        self.assertNotIn("latestRelease", p.QUERY)
+        with patch.object(p, "get_json", side_effect=[{"default_branch": "master"}, {"tag_name": "2.1.1"}]):
+            self.assertEqual(p.project_details("0xLaileb", "IniFile"), ("master", "2.1.1"))
+
+    def test_public_branch_is_retained_when_release_api_fails(self):
+        with patch.object(p, "get_json", side_effect=[{"default_branch": "trunk"}, URLError("offline")]):
+            self.assertEqual(p.project_details("owner", "example"), ("trunk", ""))
+
     def test_stack_uses_public_active_projects_and_real_branch_names(self):
         repo = {
             "pushedAt": "2026-12-20T09:00:00Z",
@@ -72,8 +82,6 @@ class RecentRepos(unittest.TestCase):
             "isPrivate": False,
             "isArchived": False,
             "stargazerCount": 13,
-            "defaultBranchRef": {"name": "master"},
-            "latestRelease": {"tagName": "v2.1.1"},
         }
         repos = [
             {**repo, "name": "IniFile"},
@@ -86,12 +94,13 @@ class RecentRepos(unittest.TestCase):
                 **repo,
                 "name": "MayaX-Battery",
                 "pushedAt": "2026-12-21T09:00:00Z",
-                "defaultBranchRef": {"name": "trunk"},
-                "latestRelease": None,
             },
         ]
 
-        stack = p.recent_repos(repos, "0xLaileb")
+        with patch.object(p, "project_details", side_effect=[("trunk", ""), ("master", "v2.1.1")]) as details:
+            stack = p.recent_repos(repos, "0xLaileb")
+        self.assertEqual([call.args for call in details.call_args_list],
+                         [("0xLaileb", "MayaX-Battery"), ("0xLaileb", "IniFile")])
 
         self.assertEqual([repo["name"] for repo in stack], ["MayaX-Battery", "IniFile"])
         self.assertEqual([repo["branch"] for repo in stack], ["trunk", "master"])
