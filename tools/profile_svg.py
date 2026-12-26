@@ -10,7 +10,8 @@
 the default Actions token only public repositories count toward languages and
 stars; a token that can read private repositories adds them to the language map.
 Contribution totals include private contributions whenever the profile shows them.
-The call stack in `activity` lists public, non-fork repositories only.
+The call stack excludes the profile, forks and archived or private repositories.
+Download counts come from public NuGet and GitHub Releases endpoints.
 
 `icons` copies every icon from --src whose tile is the stock skill-icons #242938
 with a lighter tile: on GitHub's dark canvas the stock one barely stands out.
@@ -22,10 +23,14 @@ import json
 import os
 import pathlib
 import random
+import sys
+import urllib.parse
 import urllib.request
+from http.client import HTTPException
 from xml.sax.saxutils import escape
 
 W = 820
+MOBILE = 332
 FONT = "ui-monospace,SFMono-Regular,'Cascadia Mono',Consolas,'Liberation Mono',Menlo,monospace"
 
 THEMES = {
@@ -48,11 +53,11 @@ ROWS = [
     b"backend/realtime",
     b"vpn/xray/proxies",
     b"trading & crypto",
-    b"vibe-coding w/AI",
+    b"AI & indie games",
     b"without a trace.",
 ]
 BASE = 0x00007FF60A11EB00  # 0A11EB reads as "0AILEB"
-ROW_H = 22
+ROW_H = 20
 
 REDUCED = "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
 
@@ -62,50 +67,56 @@ def t(x, y, s, cls="", extra=""):
     return f'<text x="{x:g}" y="{y:g}"{c}{extra}>{escape(s)}</text>'
 
 
-def frame(c, h, title, tabs):
-    """Window chrome shared by both cards: title bar, tab strip, status bar."""
-    out = [
-        f'<rect x="0.5" y="0.5" width="{W - 1}" height="{h - 1}" rx="10" fill="{c["panel"]}" stroke="{c["border"]}"/>',
-        f'<path d="M1 32V11a10 10 0 0 1 10-10h{W - 22}a10 10 0 0 1 10 10v21z" fill="{c["bar"]}"/>',
-        f'<line x1="1" y1="32.5" x2="{W - 1}" y2="32.5" stroke="{c["border"]}"/>',
-        t(16, 21, title, "m"),
+END = ' text-anchor="end"'
+
+
+def frame(c, h, title, right, width=W):
+    """Single compact title bar shared by both layouts."""
+    return [
+        f'<rect x="0.5" y="0.5" width="{width - 1}" height="{h - 1}" rx="10" fill="{c["panel"]}" stroke="{c["border"]}"/>',
+        f'<path d="M1 32V11a10 10 0 0 1 10-10h{width - 22}a10 10 0 0 1 10 10v21z" fill="{c["bar"]}"/>',
+        f'<line x1="1" y1="32.5" x2="{width - 1}" y2="32.5" stroke="{c["border"]}"/>',
+        t(14, 21, title, "b"), t(width - 14, 21, right, "ac b", END),
     ]
-    x = 16
-    for i, name in enumerate(tabs):
-        width = len(name) * 7.6 + 20
-        if i == 0:
-            out.append(f'<rect x="{x:g}" y="40" width="{width:g}" height="22" rx="4" fill="{c["bg"]}" stroke="{c["border"]}"/>')
-        out.append(t(x + 10, 55, name, "" if i == 0 else "m"))
-        x += width + 6
-    return out
 
 
 def attr(s):
     return escape(s, {'"': "&quot;"})
 
 
-def svg(c, h, label, body, css):
+def svg(c, h, label, body, css, width=W):
     style = (
-        f"text{{font-family:{FONT};font-size:13px;fill:{c['text']};white-space:pre}}"
+        f"text{{font-family:{FONT};font-size:{15 if width == MOBILE else 13}px;fill:{c['text']};white-space:pre}}"
         f".m{{fill:{c['muted']}}}.d{{fill:{c['dim']}}}.ac{{fill:{c['accent']}}}.ad{{fill:{c['addr']}}}"
         f".as{{fill:{c['ascii']}}}.b{{font-weight:600}}" + css + REDUCED
     )
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{h}" viewBox="0 0 {W} {h}" role="img" aria-label="{attr(label)}">'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{h}" viewBox="0 0 {width} {h}" role="img" aria-label="{attr(label)}">'
         f"<title>{escape(label)}</title><style>{style}</style>" + "".join(body) + "</svg>"
     )
 
 
-def render_header(c):
-    top, hex_x, ascii_x = 96, 196, 636
+def render_header(c, mobile=False):
+    if mobile:
+        # Keep the ASCII and offsets legible even when GitHub gives us only 300px.
+        body = frame(c, 146, "0xLaileb.exe", "▶ Bug Hunt · 20s", MOBILE)
+        body.append(f'<rect x="7" y="37" width="{MOBILE - 14}" height="20" rx="3" fill="{c["sel"]}" fill-opacity=".12"/>')
+        for i, row in enumerate(ROWS[1:-1], 1):
+            y = 52 + (i - 1) * 20
+            body += [t(14, y, f"+{i * 16:04X}", "ad"),
+                     t(80, y, row.rstrip(b"\0").decode(), "as"),
+                     t(MOBILE - 14, y, row[:3].hex(" ").upper(), "m", END)]
+        return svg(c, 146, "0xLaileb.exe · Play Bug Hunt", body, "", MOBILE)
+
+    top, hex_x, ascii_x = 60, 196, 636
     rows_end = top + ROW_H * len(ROWS)
-    h = rows_end + 44
+    h = rows_end + 40
     last = len(ROWS) - 1
 
     n = len(ROWS)
     css = (
-        f"@keyframes bin{{0%{{opacity:0;fill:{c['accent']}}}35%{{opacity:1;fill:{c['accent']}}}100%{{opacity:1}}}}"
-        "@keyframes ain{0%{opacity:0}100%{opacity:1}}"
+        f"@keyframes bin{{0%{{opacity:.4;fill:{c['accent']}}}35%{{opacity:1;fill:{c['accent']}}}100%{{opacity:1}}}}"
+        "@keyframes ain{0%{opacity:.7}100%{opacity:1}}"
         f"@keyframes sel{{from{{transform:translateY(0)}}to{{transform:translateY({ROW_H * n}px)}}}}"
         "@keyframes gone{0%,55%{opacity:1}58%{opacity:.25}60%{opacity:1}63%{opacity:.15}70%,90%{opacity:0}100%{opacity:1}}"
         "@keyframes ghost{0%,63%{opacity:0}70%,90%{opacity:1}100%{opacity:0}}"
@@ -114,8 +125,7 @@ def render_header(c):
         ".gone{animation:gone 8s ease-in-out 5.5s infinite}.ghost{opacity:0;animation:ghost 8s ease-in-out 5.5s infinite}"
     )
 
-    body = frame(c, h, "0xLaileb.exe  ·  PID 1337  ·  Module: 0xlaileb.exe  ·  Thread: Main",
-                 ["Dump 1", "Dump 2", "Watch 1", "Locals", "Struct"])
+    body = frame(c, h, "0xLaileb.exe  ·  PID 1337  ·  Thread: Main", "Memory Dump")
     body += [
         t(20, top - 12, "Address", "m"), t(hex_x, top - 12, "Hex", "m"), t(ascii_x, top - 12, "ASCII", "m"),
         f'<line x1="1" y1="{top - 6.5}" x2="{W - 1}" y2="{top - 6.5}" stroke="{c["border"]}"/>',
@@ -146,7 +156,7 @@ def render_header(c):
         else:
             body += row
 
-    sy = rows_end + 10
+    sy = rows_end + 6
     body += [
         f'<line x1="1" y1="{sy - 0.5}" x2="{W - 1}" y2="{sy - 0.5}" stroke="{c["border"]}"/>',
         f'<rect x="12" y="{sy + 7}" width="62" height="20" rx="4" fill="{c["warn"]}" fill-opacity=".18" stroke="{c["warn"]}" stroke-opacity=".6"/>',
@@ -154,7 +164,7 @@ def render_header(c):
         t(86, sy + 21, f"INT3 breakpoint at <0xlaileb.main> ({BASE:016X})!", "m"),
         t(W - 16, sy + 21, "▶ Play Bug Hunt  ·  20s", "b ac", ' text-anchor="end"'),
     ]
-    return svg(c, h, "0xLaileb: C#/.NET/C++/SQL, backend/realtime, vpn/xray/proxies, trading & crypto, vibe-coding w/AI", body, css)
+    return svg(c, h, "0xLaileb: C#/.NET/C++/SQL, backend/realtime, vpn/xray/proxies, trading & crypto, AI & indie games", body, css)
 
 
 QUERY = """
@@ -176,8 +186,9 @@ query($login: String!, $cursor: String, $first: Boolean!) {
     repositories(ownerAffiliations: OWNER, first: 100, after: $cursor) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        name pushedAt isFork isPrivate stargazerCount
-        primaryLanguage { name color }
+        name pushedAt isFork isPrivate isArchived stargazerCount
+        defaultBranchRef { name }
+        latestRelease { tagName }
         languages(first: 20, orderBy: {field: SIZE, direction: DESC}) {
           edges { size node { name color } }
         }
@@ -209,16 +220,16 @@ def demo():
     return {
         "weeks": weeks,
         "repos": [
-            {"name": "sample-service", "lang": "C#", "color": "#178600", "stars": 42, "pushed": today.isoformat()},
-            {"name": "sample-tooling", "lang": "Python", "color": "#3572A5", "stars": 7,
+            {"name": "sample-service", "branch": "main", "release": "v1.2.0", "stars": 42, "pushed": today.isoformat()},
+            {"name": "sample-tooling", "branch": "master", "release": "2.0", "stars": 7,
              "pushed": (today - dt.timedelta(days=9)).isoformat()},
-            {"name": "sample-native", "lang": "C++", "color": "#f34b7d", "stars": 0,
+            {"name": "sample-native", "branch": "dev", "release": "", "stars": 0,
              "pushed": (today - dt.timedelta(days=80)).isoformat()},
         ],
         "contributions": sum(d["count"] for w in weeks for d in w), "private": 512, "current": 4, "longest": 21,
         "stars": 49, "public": 12, "followers": 33, "years": 8,
         "langs": [("C#", (700_000, "#178600")), ("Python", (200_000, "#3572A5")), ("C++", (90_000, "#f34b7d"))],
-        "updated": "demo data",
+        "updated": "demo data", "nuget": 1382, "maya": 48,
     }
 
 
@@ -235,6 +246,87 @@ def graphql(token, variables):
     if not payload["data"]["user"]:
         raise RuntimeError(f"GitHub user {variables['login']!r} not found")
     return payload["data"]["user"]
+
+
+def get_json(url):
+    """Public metrics never receive the GraphQL token."""
+    req = urllib.request.Request(url, headers={"User-Agent": "profile-svg"})
+    with urllib.request.urlopen(req, timeout=12) as response:
+        return json.load(response)
+
+
+def download_count(value):
+    if type(value) is not int or value < 0:
+        raise ValueError("Invalid download count")
+    return value
+
+
+# A failed public counter must neither look like zero nor block the profile and game.
+METRIC_ERRORS = (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError, IndexError)
+
+
+def nuget_downloads():
+    """Sum exact package IDs across versions using NuGet's service index."""
+    try:
+        index = get_json("https://api.nuget.org/v3/index.json")
+        endpoints = {r["@id"] for r in index["resources"] if r["@type"] == "SearchQueryService"}
+        for url in sorted(endpoints):
+            parsed = urllib.parse.urlsplit(url)
+            if parsed.scheme != "https" or not (parsed.hostname or "").endswith(".nuget.org"):
+                continue
+            try:
+                total = 0
+                for package in ("WinForms.FC_UI", "Laileb.IniFile"):
+                    query = f"?q=packageid:{package}&take=1&prerelease=true&semVerLevel=2.0.0"
+                    item = get_json(url + query)["data"][0]
+                    owners = item["owners"]
+                    if isinstance(owners, str):
+                        owners = [owners]
+                    if item["id"].lower() != package.lower() or "0xlaileb" not in [o.lower() for o in owners]:
+                        raise ValueError("Unexpected package")
+                    total += download_count(item["totalDownloads"])
+                return total
+            except METRIC_ERRORS:
+                continue  # Another region may still be available.
+    except METRIC_ERRORS:
+        pass
+    print("NuGet downloads unavailable", file=sys.stderr)
+    return None
+
+
+def maya_downloads():
+    """Count the published MayaX-Battery ZIPs, including earlier stable versions."""
+    total = 0
+    page = 1
+    try:
+        while True:
+            batch = get_json("https://api.github.com/repos/0xLaileb/Lamzu.MayaX-Battery/releases"
+                             f"?per_page=100&page={page}")
+            if not isinstance(batch, list):
+                raise ValueError("Expected releases")
+            for release in batch:
+                if release["draft"] or release["prerelease"]:
+                    continue
+                for asset in release["assets"]:
+                    if asset["state"] == "uploaded" and asset["name"].lower().endswith(".zip"):
+                        total += download_count(asset["download_count"])
+            if len(batch) < 100:
+                return total
+            page += 1
+    except METRIC_ERRORS:
+        print("Maya X downloads unavailable", file=sys.stderr)
+        return None
+
+
+def recent_repos(repos, login):
+    active = (r for r in repos if r["pushedAt"] and not r["isFork"] and not r["isPrivate"]
+              and not r["isArchived"] and r["name"].lower() != login.lower())
+    return [
+        {"name": r["name"], "branch": (r["defaultBranchRef"] or {}).get("name", ""),
+         "release": (r["latestRelease"] or {}).get("tagName", ""),
+         "stars": r["stargazerCount"], "pushed": r["pushedAt"][:10]}
+        for r in sorted(active, key=lambda r: r["pushedAt"], reverse=True)[:5]
+    ]
 
 
 def collect(login, token):
@@ -281,20 +373,16 @@ def collect(login, token):
         for r in cal[f"{kind}ContributionsByRepository"]
         if r["repository"]["isPrivate"]
     )
-    recent = sorted((r for r in public if not r["isFork"] and r["pushedAt"]),
-                    key=lambda r: r["pushedAt"], reverse=True)[:6]
+    today = dt.datetime.now(dt.timezone.utc).date()
     return {
         "weeks": [
             [{"date": d["date"], "count": d["contributionCount"], "level": LEVELS.get(d["contributionLevel"], 0)}
              for d in w["contributionDays"]]
             for w in cal["contributionCalendar"]["weeks"]
         ],
-        "repos": [
-            {"name": r["name"], "lang": (r["primaryLanguage"] or {}).get("name") or "",
-             "color": (r["primaryLanguage"] or {}).get("color") or "#8b949e",
-             "stars": r["stargazerCount"], "pushed": r["pushedAt"][:10]}
-            for r in recent
-        ],
+        "repos": recent_repos(repos, login),
+        "nuget": nuget_downloads(),
+        "maya": maya_downloads(),
         "contributions": cal["contributionCalendar"]["totalContributions"],
         "private": private,
         "current": current,
@@ -302,7 +390,7 @@ def collect(login, token):
         "stars": sum(r["stargazerCount"] for r in public),
         "public": len(public),
         "followers": user["followers"]["totalCount"],
-        "years": (dt.datetime.now(dt.timezone.utc).date() - created).days // 365,
+        "years": today.year - created.year - ((today.month, today.day) < (created.month, created.day)),
         "langs": sorted(langs.items(), key=lambda kv: -kv[1][0]),
         "updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
     }
@@ -320,44 +408,56 @@ def luminance(color):
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
-def render_stats(c, s):
-    top = 96
+def number(value):
+    return "—" if value is None else f"{value:,}"
+
+
+def shorten(text, limit):
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def render_stats(c, s, mobile=False):
     regs = [
-        ("RAX", s["contributions"], "contributions (1y)"),
-        ("RBX", s["private"], "in private repos"),
-        ("RCX", s["current"], "current streak, days"),
-        ("RDX", s["longest"], "longest streak, days"),
-        ("RSI", s["stars"], "stars earned"),
-        ("RDI", s["public"], "public repos"),
-        ("R8", s["followers"], "followers"),
-        ("R9", s["years"], "years on GitHub"),
+        ("RAX", s["nuget"], "NuGet downloads"),
+        ("RBX", s["maya"], "MayaX-Battery downloads"),
+        ("RCX", s["stars"], "GitHub stars"),
+        ("RDX", s["contributions"], "Contributions (1y)"),
+        ("RSI", s["private"], "In private repos"),
+        ("RDI", s["current"], "Streak, days"),
+        ("R8", s["longest"], "Best streak (1y), days"),
+        ("R9", s["public"], "Public repos"),
+        ("R10", s["followers"], "Followers"),
     ]
-    h = top + ROW_H * (len(regs) + 1) + 40
+    label = (f"NuGet downloads: {number(s['nuget'])}, Maya X downloads: {number(s['maya'])}, "
+             f"{s['contributions']} contributions in the last year, {s['stars']} stars")
+    if mobile:
+        body = frame(c, 191, "Registers", "0xLaileb.exe", MOBILE)
+        for i, (reg, value, note) in enumerate(regs[:6]):
+            y = 55 + i * 21
+            body += [t(14, y, reg, "ad"), t(60, y, note),
+                     t(MOBILE - 14, y, number(value), "b as" if i < 2 else "b ac", END)]
+        languages = " · ".join(name for name, _ in s["langs"][:3])
+        body.append(t(14, 181, shorten(languages, 32), "m"))
+        return svg(c, 191, label, body, "", MOBILE)
+
+    top = 43
+    h = top + ROW_H * len(regs) + 32
     split = 452
 
     css = (
         "@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}"
         ".bar{transform-box:fill-box;transform-origin:left;animation:grow 1.2s cubic-bezier(.2,.7,.2,1) both}"
     )
-    body = frame(c, h, "0xLaileb.exe  ·  CPU  ·  Thread: Main",
-                 ["Registers", "Memory Map", "Call Stack", "SEH"])
-    body += [
-        t(20, top - 12, "Registers", "m"), t(split + 16, top - 12, "Memory Map: languages", "m"),
-        f'<line x1="1" y1="{top - 6.5}" x2="{W - 1}" y2="{top - 6.5}" stroke="{c["border"]}"/>',
-        f'<line x1="{split + 0.5}" y1="{top - 28}" x2="{split + 0.5}" y2="{h - 34}" stroke="{c["border"]}"/>',
-    ]
+    body = frame(c, h, "0xLaileb.exe  ·  CPU registers", "Memory Map  /  Languages")
+    body.append(f'<line x1="{split}" y1="33" x2="{split}" y2="{h - 32}" stroke="{c["border"]}"/>')
     for i, (reg, value, note) in enumerate(regs):
         y = top + 12 + i * ROW_H
         body += [
             t(20, y, reg, "b"),
-            t(58, y, f"{value:016X}", "md" if i == 0 else ""),
-            t(204, y, note, "m"),
-            t(split - 14, y, f"{value:,}", "b ac", ' text-anchor="end"'),
+            t(58, y, f"{value:016X}" if value is not None else "—", "ad"),
+            t(204, y, note, "" if i < 2 else "m"),
+            t(split - 14, y, number(value), "b as" if i < 2 else "b ac", END),
         ]
-    y = top + 12 + len(regs) * ROW_H
-    top_lang = s["langs"][0][0] if s["langs"] else "?"
-    body += [t(20, y, "RIP", "b"), t(58, y, f"{BASE:016X}", "ad"), t(204, y, "<0xlaileb.main>", "m"),
-             t(split - 14, y, top_lang, "b ac", ' text-anchor="end"')]
 
     shown = s["langs"][:7]
     rest = sum(size for _, (size, _) in s["langs"][7:])
@@ -367,26 +467,24 @@ def render_stats(c, s):
     # Some linguist colors (PowerShell #012456) vanish on the dark panel.
     shown = [(n, (size, color if luminance(color) > 0.2 or c is THEMES["light"] else c["muted"]))
              for n, (size, color) in shown]
-    bar_x, bar_w = split + 118, 96
+    bar_x, bar_w = split + 138, 76
     for i, (name, (size, color)) in enumerate(shown):
         y = top + 12 + i * ROW_H
         share = size / total
         body += [
             f'<rect x="{split + 16}" y="{y - 9}" width="10" height="10" rx="2" fill="{color}"/>',
-            t(split + 34, y, name),
+            t(split + 34, y, shorten(name, 12)),
             f'<rect x="{bar_x}" y="{y - 9}" width="{bar_w}" height="10" rx="2" fill="{c["bar"]}"/>',
             f'<rect class="bar" x="{bar_x}" y="{y - 9}" width="{max(bar_w * share, 2):.1f}" height="10" rx="2" fill="{color}" style="animation-delay:{0.2 + i * 0.1:.1f}s"/>',
             t(W - 16, y, f"{share * 100:5.1f}% {human(size):>8}", "m", ' text-anchor="end"'),
         ]
 
-    sy = h - 34
+    sy = h - 32
     body += [
-        f'<line x1="1" y1="{sy - 0.5}" x2="{W - 1}" y2="{sy - 0.5}" stroke="{c["border"]}"/>',
-        t(16, sy + 21, "Contributions include private repositories.", "d"),
-        t(W - 16, sy + 21, f"updated {s['updated']}", "d", ' text-anchor="end"'),
+        f'<line x1="1" y1="{sy}" x2="{W - 1}" y2="{sy}" stroke="{c["border"]}"/>',
+        t(16, sy + 21, f"{s['years']} years on GitHub  ·  NuGet packages and stable ZIPs", "m"),
+        t(W - 16, sy + 21, f"Updated {s['updated']}", "m", END),
     ]
-    label = (f"{s['contributions']} contributions in the last year, {s['stars']} stars, "
-             f"top languages: {', '.join(n for n, _ in shown)}")
     return svg(c, h, label, body, css)
 
 
@@ -398,74 +496,78 @@ def ago(day):
     return "today"
 
 
-def render_activity(c, s):
-    """Contribution calendar as a memory map, recent public repositories as a call stack."""
-    top, cell, pitch, gx = 96, 12, 14, 46
-    weeks = s["weeks"][-53:]
-    repos = s["repos"][:5]
-    gy = top + 18
+def render_activity(c, s, mobile=False):
+    """Render the full year on desktop and a recent window on narrow screens."""
+    width, cell, pitch, gx = (MOBILE, 9, 11, 13) if mobile else (W, 12, 14, 46)
+    weeks = s["weeks"][-(28 if mobile else 53):]
+    repos = s["repos"]
+    gy = 43 if mobile else 59
     stack_y = gy + 7 * pitch + 8
-    sy = stack_y + 30 + ROW_H * max(len(repos), 1)
-    h = sy + 34
-
-    css = "@keyframes ain{0%{opacity:0}100%{opacity:1}}.w{animation:ain .5s ease-out both}"
-    body = frame(c, h, "0xLaileb.exe  ·  Memory Map  ·  Thread: Main",
-                 ["Memory Map", "Call Stack", "Threads", "Handles"])
-    body += [
-        t(20, top - 12, "Memory Map: contributions, last 53 weeks", "m"),
-        f'<line x1="1" y1="{top - 6.5}" x2="{W - 1}" y2="{top - 6.5}" stroke="{c["border"]}"/>',
-        t(W - 126, top - 12, "less", "d", ' text-anchor="end"'), t(W - 16, top - 12, "more", "d", ' text-anchor="end"'),
-    ]
+    sy = stack_y + 34 + ROW_H * max(len(repos), 1)
+    h = sy if mobile else sy + 32
+    css = "@keyframes ain{0%{opacity:.5}100%{opacity:1}}.w{animation:ain .5s ease-out both}"
+    body = frame(c, h, "Memory Map", f"{len(weeks)} weeks", width)
     shade = [f'fill="{c["bar"]}"'] + [f'fill="{c["accent"]}" fill-opacity="{o}"' for o in (".3", ".5", ".75", "1")]
-    for level in range(5):
-        body.append(f'<rect x="{W - 120 + level * pitch}" y="{top - 22}" width="{cell}" height="{cell}" rx="2" {shade[level]}/>')
-    for row, name in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
-        body.append(t(16, gy + row * pitch + 10, name, "d", ' style="font-size:11px"'))
+    if not mobile:
+        body.append(t(514, 21, "Less", "m"))
+        for level, fill in enumerate(shade):
+            body.append(f'<rect x="{556 + level * pitch}" y="10" width="{cell}" height="{cell}" rx="2" {fill}/>')
+        body.append(t(633, 21, "More", "m"))
+        for row, name in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
+            body.append(t(16, gy + row * pitch + 10, name, "m", ' style="font-size:11px"'))
 
     label_x = -100
     for w, week in enumerate(weeks):
         x = gx + w * pitch
         first = dt.date.fromisoformat(week[0]["date"])
-        if first.day <= 7 and x - label_x > 40:
-            body.append(t(x, top + 10, first.strftime("%b"), "d", ' style="font-size:11px"'))
+        if not mobile and first.day <= 7 and x - label_x > 40 and x <= W - 30:
+            body.append(t(x, gy - 7, first.strftime("%b"), "m", ' style="font-size:11px"'))
             label_x = x
         cells = []
         for d in week:
-            row = (dt.date.fromisoformat(d["date"]).weekday() + 1) % 7  # Sunday on top, like GitHub
+            row = (dt.date.fromisoformat(d["date"]).weekday() + 1) % 7
             cells.append(f'<rect x="{x}" y="{gy + row * pitch}" width="{cell}" height="{cell}" rx="2" {shade[d["level"]]}/>')
         body.append(f'<g class="w" style="animation-delay:{0.2 + w * 0.02:.2f}s">' + "".join(cells) + "</g>")
 
     body += [
-        f'<line x1="1" y1="{stack_y - 0.5}" x2="{W - 1}" y2="{stack_y - 0.5}" stroke="{c["border"]}"/>',
-        t(20, stack_y + 16, "Call Stack: recently pushed public repositories", "m"),
-        f'<line x1="1" y1="{stack_y + 22.5}" x2="{W - 1}" y2="{stack_y + 22.5}" stroke="{c["border"]}"/>',
+        f'<rect x="1" y="{stack_y}" width="{width - 2}" height="25" fill="{c["bar"]}"/>',
+        t(14, stack_y + 17, "Call Stack", "b"),
+        t(width - 14 if mobile else 558, stack_y + 17, "Release", "m", END),
     ]
+    if not mobile:
+        body += [t(188, stack_y + 17, "Repository ! branch", "m"),
+                 t(691, stack_y + 17, "Stars", "m", END), t(W - 14, stack_y + 17, "Pushed", "m", END)]
     if not repos:
-        body.append(t(20, stack_y + 40, "<no public frames>", "d"))
+        body.append(t(14, stack_y + 42, "<no public frames>", "m"))
     for i, repo in enumerate(repos):
-        y = stack_y + 40 + i * ROW_H
+        y = stack_y + 42 + i * ROW_H
+        name = repo["name"]
+        if repo["branch"]:
+            name += "!" + repo["branch"]
+        if mobile:
+            body += [t(14, y, shorten(name, 24), "ad"),
+                     t(width - 14, y, shorten(repo["release"], 8) or "—", "b as", END)]
+            continue
         addr = f"{BASE + 0x1000 * (i + 1):016X}"
-        color = repo["color"] if luminance(repo["color"]) > 0.2 or c is THEMES["light"] else c["muted"]
         body += [
-            t(20, y, f"#{i}", "d"), t(52, y, f"{addr[:8]}`{addr[8:]}", "ad"),
-            t(204, y, f"{repo['name'][:30]}!main", "b" if i == 0 else ""),
-            t(690, y, f"★ {repo['stars']:,}", "m", ' text-anchor="end"'),
-            t(W - 16, y, ago(repo["pushed"]), "m", ' text-anchor="end"'),
+            t(14, y, f"#{i}", "m"), t(42, y, f"{addr[:8]}`{addr[8:]}", "ad"),
+            t(188, y, shorten(name, 30), "b" if i == 0 else ""),
+            t(558, y, shorten(repo["release"], 14) or "—", "b as", END),
+            t(691, y, f"★ {repo['stars']:,}", "m", END),
+            t(W - 14, y, ago(repo["pushed"]), "m", END),
         ]
-        if repo["lang"]:
-            body += [f'<rect x="500" y="{y - 9}" width="10" height="10" rx="2" fill="{color}"/>',
-                     t(518, y, repo["lang"][:14], "m")]
 
-    days = [d for week in weeks for d in week]
-    busiest = max(days, key=lambda d: d["count"]) if days else {"date": "?", "count": 0}
-    body += [
-        f'<line x1="1" y1="{sy - 0.5}" x2="{W - 1}" y2="{sy - 0.5}" stroke="{c["border"]}"/>',
-        t(16, sy + 21, f"{len(days)} days mapped  ·  busiest {busiest['date']} ({busiest['count']})", "d"),
-        t(W - 16, sy + 21, f"updated {s['updated']}", "d", ' text-anchor="end"'),
-    ]
+    if not mobile:
+        days = [d for week in weeks for d in week]
+        busiest = max(days, key=lambda d: d["count"]) if days else {"date": "?", "count": 0}
+        body += [
+            f'<line x1="1" y1="{sy}" x2="{W - 1}" y2="{sy}" stroke="{c["border"]}"/>',
+            t(14, sy + 21, f"{len(days)} days mapped  ·  busiest {busiest['date']} ({busiest['count']})", "m"),
+            t(W - 14, sy + 21, "Recent public projects", "m", END),
+        ]
     label = (f"Contribution calendar of the last {len(weeks)} weeks and recently pushed repositories: "
              f"{', '.join(r['name'] for r in repos) or 'none'}")
-    return svg(c, h, label, body, css)
+    return svg(c, h, label, body, css, width)
 
 
 def render_icons(src, out):
@@ -503,11 +605,14 @@ def main():
             raise SystemExit("GITHUB_TOKEN or GH_TOKEN is required")
         data = collect(a.user, token)
 
-    render = {"header": lambda c, _: render_header(c), "stats": render_stats, "activity": render_activity}
+    render = {"header": lambda c, _, mobile: render_header(c, mobile), "stats": render_stats, "activity": render_activity}
     for card in cards:
         for name, colors in THEMES.items():
-            (out / f"{card}-{name}.svg").write_text(render[card](colors, data), encoding="utf-8")
-            print(out / f"{card}-{name}.svg")
+            for mobile in (False, True):
+                suffix = "-mobile" if mobile else ""
+                path = out / f"{card}{suffix}-{name}.svg"
+                path.write_text(render[card](colors, data, mobile), encoding="utf-8")
+                print(path)
 
 
 if __name__ == "__main__":
