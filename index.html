@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#100e2e">
+  <meta name="description" content="Hunt pixel bugs over a moonlit lake in 0xLaileb’s 20-second arcade game.">
+  <title>Bug Hunt · 0xLaileb</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23b5ff60' d='M3 1h2v2H3zm8 0h2v2h-2zM5 3h6v2h3v3h2v2h-2v3h-3v2H5v-2H2v-3H0V8h2V5h3z'/%3E%3Cpath d='M4 6h2v3H4zm6 0h2v3h-2z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="scene.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <canvas id="lake" aria-hidden="true"></canvas>
+  <header>
+    <a href="https://github.com/0xLaileb">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 7 7-7 7m10-1h8"/></svg>
+      0xLaileb
+    </a>
+    <a href="https://github.com/0xLaileb?tab=repositories">Repositories
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+    </a>
+  </header>
+  <main>
+    <h1 aria-label="Bug Hunt"><canvas id="logo" width="47" height="10" aria-hidden="true"></canvas></h1>
+    <p id="hint">Tap a bug to start</p>
+    <div class="hud">
+      <span>Score <b id="score">00</b></span>
+      <span>Time <b id="time">20s</b></span>
+      <span>Best <b id="best">00</b></span>
+      <button id="pause" aria-label="Pause game" title="Pause (Esc)" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M16 4v16"/></svg>
+      </button>
+      <div id="bar"></div>
+    </div>
+    <div id="field" tabindex="-1" role="group" aria-label="Bug hunt"></div>
+    <footer>
+      <span><canvas class="sprite" width="20" height="16"></canvas> +1</span>
+      <span><canvas class="sprite gold" width="20" height="16"></canvas> +3</span>
+      <span>Miss <strong>−1</strong></span>
+      <span class="keys">Keys 1–9</span>
+    </footer>
+  </main>
+  <dialog aria-labelledby="message">
+    <h2 id="message"></h2>
+    <p id="summary"></p>
+    <button id="again">Play again</button>
+    <button id="done">Back to title</button>
+  </dialog>
+  <noscript>Enable JavaScript to play Bug Hunt.</noscript>
+</body>
+</html>
